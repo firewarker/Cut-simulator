@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090f20">
+<title>Cerchi Ninja Mobile</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090f20;color:#fff;font-family:system-ui,-apple-system,Arial;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none}
+#hud{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:space-between;padding:10px 18px;font-size:19px;font-weight:850;text-shadow:0 2px 8px #000;pointer-events:none}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;background:#070c1acc}
+.panel{width:min(390px,100%);text-align:center;background:linear-gradient(145deg,#1d2b50,#111a33);border:1px solid #536995;border-radius:26px;padding:27px 22px;box-shadow:0 18px 60px #0009}
+h1{font-size:clamp(32px,10vw,46px);margin:0;color:#6ceaff;letter-spacing:1px}
+p{line-height:1.5;color:#dce7ff}
+button{border:0;border-radius:999px;background:linear-gradient(90deg,#19bfd2,#655cff);color:white;font-weight:900;font-size:20px;padding:15px 40px;margin-top:8px}
+.hint{font-size:13px;color:#aabbe3}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span>⭐ <b id="score">0</b></span><span>❤️ <b id="life">3</b></span><span>🏆 <b id="best">0</b></span></div>
+<div id="overlay"><div class="panel"><h1 id="heading">CERCHI NINJA</h1><p id="desc">Taglia i cerchi facendo scorrere il dito sullo schermo.<br>Non farli cadere!</p><button id="play">GIOCA</button><p class="hint">Un vero gioco touch: trascina il dito per creare la lama luminosa.</p></div></div>
+<script>
+(()=> {
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,D=1,balls=[],bits=[],trail=[],score=0,lives=3,best=+(localStorage.getItem('cnm-best')||0),active=false,last=0,spawn=0,down=false,combo=0;
+$('best').textContent=best;
+function resize(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*D;canvas.height=H*D;ctx.setTransform(D,0,0,D,0,0)}
+addEventListener('resize',resize);resize();
+const palette=['#4ce5ff','#ff5ca8','#ffe16b','#a68aff','#69f2a6','#ff975c'];
+function addBall(){let r=23+Math.random()*14;balls.push({x:35+Math.random()*(W-70),y:H+35,r,vx:(Math.random()-.5)*3.2,vy:-(8+Math.random()*3),g:.19,color:palette[Math.random()*palette.length|0],spin:(Math.random()-.5)*.09,a:Math.random()*6.28,alive:true})}
+function particle(x,y,color){for(let i=0;i<16;i++){let a=Math.random()*Math.PI*2,s=1.5+Math.random()*5;bits.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.8+Math.random()*.4,color})}}
+function hit(a,b,o){let dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;if(!l)return Math.hypot(o.x-a.x,o.y-a.y)<o.r+8;let t=Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.y-a.y)*dy)/l));return Math.hypot(o.x-a.x-t*dx,o.y-a.y-t*dy)<o.r+8}
+function point(e){let r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+function pointerStart(e){if(!active)return;down=true;trail=[point(e)];canvas.setPointerCapture?.(e.pointerId)}
+function pointerMove(e){if(!down||!active)return;let p=point(e),q=trail[trail.length-1];trail.push(p);if(trail.length>12)trail.shift();let sliced=0;for(let b of balls){if(b.alive&&hit(q,p,b)){b.alive=false;score++;sliced++;particle(b.x,b.y,b.color)}}if(sliced){combo+=sliced;$('score').textContent=score}}
+function pointerEnd(){down=false}
+canvas.addEventListener('pointerdown',pointerStart);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerEnd);canvas.addEventListener('pointercancel',pointerEnd);
+function gameOver(){active=false;down=false;if(score>best){best=score;localStorage.setItem('cnm-best',best);$('best').textContent=best}
+$('heading').textContent='PARTITA FINITA';$('desc').innerHTML='Hai fatto <b>'+score+'</b> punti!<br>Record: <b>'+best+'</b>'; $('play').textContent='RIGIOCA';$('overlay').style.display='flex'}
+function start(){balls=[];bits=[];trail=[];score=0;lives=3;spawn=0;combo=0;$('score').textContent='0';$('life').textContent='3';$('overlay').style.display='none';active=true;last=performance.now()}
+$('play').addEventListener('click',start);
+function update(dt){spawn+=dt;if(spawn>Math.max(390,900-score*5)){addBall();if(score>8&&Math.random()<.35)addBall();spawn=0}
+for(let b of balls){if(!b.alive)continue;b.x+=b.vx*dt/16.67;b.y+=b.vy*dt/16.67;b.vy+=b.g*dt/16.67;b.a+=b.spin;if(b.y-b.r>H+8){b.alive=false;lives--;$('life').textContent=lives;if(lives<=0)gameOver()}}
+balls=balls.filter(b=>b.alive);
+for(let p of bits){p.x+=p.vx*dt/16.67;p.y+=p.vy*dt/16.67;p.vy+=.12*dt/16.67;p.life-=dt/900}bits=bits.filter(p=>p.life>0);
+}
+function draw(){ctx.clearRect(0,0,W,H);let bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#17294d');bg.addColorStop(1,'#090f20');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ctx.globalAlpha=.12;ctx.strokeStyle='#8cb5ff';ctx.lineWidth=1;for(let x=20;x<W;x+=42){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}ctx.globalAlpha=1;
+for(let b of balls){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a);ctx.shadowColor=b.color;ctx.shadowBlur=18;ctx.strokeStyle=b.color;ctx.lineWidth=8;ctx.beginPath();ctx.arc(0,0,b.r,0,Math.PI*2);ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='#ffffffaa';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,b.r-7,-1.05,.75);ctx.stroke();ctx.restore()}
+for(let p of bits){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,3.8*p.life,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+if(trail.length>1){ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=9;ctx.strokeStyle='#c9ffff';ctx.shadowColor='#45eaff';ctx.shadowBlur=20;ctx.beginPath();ctx.moveTo(trail[0].x,trail[0].y);for(let p of trail.slice(1))ctx.lineTo(p.x,p.y);ctx.stroke();ctx.restore()}
+if(!down&&trail.length)trail.shift();
+}
+function frame(t){let dt=Math.min(34,t-(last||t));last=t;if(active)update(dt);draw();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
